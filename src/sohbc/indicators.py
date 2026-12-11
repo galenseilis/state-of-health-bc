@@ -830,7 +830,18 @@ def age_standardise(
         sex: Restrict to one sex category; ``None`` keeps every sex,
             standardising each separately.
     """
-    by_year: dict[tuple[str, str], dict[str, float]] = {}
+    deaths: dict[tuple[str, str, str], float] = {}
+    for row in rows:
+        if row.get("characteristic") != "Number of deaths":
+            continue
+        row_sex = row.get("sex", "")
+        if sex is not None and row_sex != sex:
+            continue
+        deaths[(str(row["ref_date"]), row_sex, row.get("age_group", ""))] = float(
+            row["value"]
+        )
+
+    by_year: dict[tuple[str, str], dict[str, list[tuple[str, float]]]] = {}
     for row in rows:
         if row["characteristic"] != characteristic:
             continue
@@ -840,17 +851,38 @@ def age_standardise(
         group = age_label_to_standard(row["age_group"])
         if group is None or group not in weights:
             continue
-        by_year.setdefault((str(row["ref_date"]), row_sex), {})[group] = float(
-            row["value"]
-        )
+        by_year.setdefault((str(row["ref_date"]), row_sex), {}).setdefault(
+            group, []
+        ).append((row.get("age_group", ""), float(row["value"])))
 
     results: list[dict[str, Any]] = []
     for (ref_date, row_sex), groups in sorted(by_year.items()):
-        total_weight = sum(weights[group] for group in groups)
+        combined: dict[str, float] = {}
+        for group, components in groups.items():
+            if len(components) == 1:
+                combined[group] = components[0][1]
+                continue
+            total_deaths = 0.0
+            total_population = 0.0
+            can_combine = True
+            for age_label, rate_value in components:
+                death_count = deaths.get((ref_date, row_sex, age_label))
+                if death_count is None or rate_value == 0:
+                    can_combine = False
+                    break
+                total_deaths += death_count
+                total_population += death_count / rate_value * 1000
+            if can_combine and total_population > 0:
+                combined[group] = total_deaths / total_population * 1000
+            else:
+                # Fallback: average component rates when deaths are unavailable.
+                combined[group] = sum(value for _, value in components) / len(components)
+
+        total_weight = sum(weights[group] for group in combined)
         if total_weight == 0:
             continue
         rate = (
-            sum(weights[group] * value for group, value in groups.items())
+            sum(weights[group] * value for group, value in combined.items())
             / total_weight
         )
         results.append(
