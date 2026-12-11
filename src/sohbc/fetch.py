@@ -80,16 +80,16 @@ def check_url(url: str) -> dict[str, Any]:
         dict[str, Any]: Result including status, final_url, reachable.
     """
     try:
-        response = requests.get(
+        with requests.get(
             url, timeout=TIMEOUT, headers={"User-Agent": USER_AGENT}, stream=True
-        )
-        reachable = response.status_code < 400
-        return {
-            "url": url,
-            "status": response.status_code,
-            "final_url": response.url,
-            "reachable": reachable,
-        }
+        ) as response:
+            reachable = response.status_code < 400
+            return {
+                "url": url,
+                "status": response.status_code,
+                "final_url": response.url,
+                "reachable": reachable,
+            }
     except requests.RequestException as exc:
         return {
             "url": url,
