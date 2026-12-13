@@ -324,6 +324,43 @@ class AgeStandardisationTests(unittest.TestCase):
         )
         self.assertEqual(result, [{"ref_date": "2020", "sex": "Females", "value": 1.0}])
 
+    def test_combines_under1_and_1_to_4_into_who_0_to_4_group(self) -> None:
+        rows = [
+            {
+                "ref_date": "2020",
+                "sex": "Both sexes",
+                "age_group": "Age at time of death, under 1 year",
+                "characteristic": "Mortality rate per 1,000 population",
+                "value": 6.0,
+            },
+            {
+                "ref_date": "2020",
+                "sex": "Both sexes",
+                "age_group": "Age at time of death, 1 to 4 years",
+                "characteristic": "Mortality rate per 1,000 population",
+                "value": 0.5,
+            },
+            {
+                "ref_date": "2020",
+                "sex": "Both sexes",
+                "age_group": "Age at time of death, under 1 year",
+                "characteristic": "Number of deaths",
+                "value": 6.0,
+            },
+            {
+                "ref_date": "2020",
+                "sex": "Both sexes",
+                "age_group": "Age at time of death, 1 to 4 years",
+                "characteristic": "Number of deaths",
+                "value": 2.0,
+            },
+        ]
+        weights = {"0-4": 8.86}
+        result = age_standardise(rows, "Mortality rate per 1,000 population", weights)
+        self.assertEqual(
+            result, [{"ref_date": "2020", "sex": "Both sexes", "value": 1.6}]
+        )
+
 
 class SeriesPointsTests(unittest.TestCase):
     def test_filters_by_sex(self) -> None:
